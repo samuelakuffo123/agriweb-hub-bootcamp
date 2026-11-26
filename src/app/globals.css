@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+  font-feature-settings: "ss01" 1, "cv01" 1;
+}
+
+* {
+  @apply border-border;
+}
+
+@layer components {
+  .panel {
+    @apply bg-surface border rounded-xl shadow-panel;
+  }
+  .muted {
+    @apply text-muted;
+  }
+}

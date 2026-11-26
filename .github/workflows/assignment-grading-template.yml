@@ -1,0 +1,44 @@
+name: Assignment Grading Template
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run checks
+        id: checks
+        run: |
+          set -e
+          PASSED=0
+          FAILED=0
+          FEEDBACK=""
+          if [ -f README.md ]; then PASSED=$((PASSED+1)); else FAILED=$((FAILED+1)); FEEDBACK="${FEEDBACK}Missing README.md. "; fi
+          echo "passed=$PASSED" >> $GITHUB_OUTPUT
+          echo "failed=$FAILED" >> $GITHUB_OUTPUT
+          echo "feedback=$FEEDBACK" >> $GITHUB_OUTPUT
+          if [ $FAILED -gt 0 ]; then exit 1; fi
+      - name: Report result
+        if: always()
+        env:
+          CALLBACK_URL: ${{ secrets.PLATFORM_GRADING_CALLBACK_URL }}
+          CALLBACK_SECRET: ${{ secrets.PLATFORM_GRADING_CALLBACK_SECRET }}
+          ASSIGNMENT_ID: ${{ secrets.ASSIGNMENT_ID }}
+          PARTICIPANT_ID: ${{ secrets.PARTICIPANT_ID }}
+        run: |
+          STATUS="failed"
+          if [ "${{ job.status }}" = "success" ]; then STATUS="passed"; fi
+          TOTAL=$(( ${{ steps.checks.outputs.passed || 0 }} + ${{ steps.checks.outputs.failed || 0 }} ))
+          SCORE=0
+          if [ "$TOTAL" -gt 0 ]; then SCORE=$(( 100 * ${{ steps.checks.outputs.passed || 0 }} / TOTAL )); fi
+          curl -sS -X POST "$CALLBACK_URL" \
+            -H "Authorization: Bearer $CALLBACK_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "{\"assignment_id\":\"$ASSIGNMENT_ID\",\"participant_id\":\"$PARTICIPANT_ID\",\"commit_sha\":\"${{ github.sha }}\",\"workflow_run_id\":${{ github.run_id }},\"workflow_name\":\"${{ github.workflow }}\",\"status\":\"$STATUS\",\"total_tests\":$TOTAL,\"passed_tests\":${{ steps.checks.outputs.passed || 0 }},\"failed_tests\":${{ steps.checks.outputs.failed || 0 }},\"score\":$SCORE,\"feedback\":\"${{ steps.checks.outputs.feedback || '' }}\",\"raw_output\":{\"run_url\":\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}}"
